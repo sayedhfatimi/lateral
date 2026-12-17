@@ -1,0 +1,15 @@
+{
+  "name": "lateral",
+  "private": true,
+  "version": "0.0.0",
+  "description": "lateralmaths.dev: worked maths solutions, rendered as sheets. Hugo builds the site (scripts/build.sh); bun runs the sheet sync, the link check and the tests.",
+  "license": "MIT",
+  "scripts": {
+    "test": "bun test",
+    "check": "biome check . && bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "wrangler": "4.171.0"
+  }
+}

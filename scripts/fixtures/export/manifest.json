@@ -1,0 +1,43 @@
+{
+  "post": "LAT",
+  "sheets": [
+    {
+      "added": "2026-12-18",
+      "alt": "A worked solution: the integral of cos cubed x, found by writing cos x as a sum of complex exponentials, equals one twelfth sin 3x plus three quarters sin x plus C.",
+      "caption": "Writing $\\cos x$ as $\\frac{e^{ix}+e^{-ix}}{2}$ and expanding the cube gives $\\int \\cos^3 x \\, dx = \\frac{1}{12}\\sin 3x + \\frac{3}{4}\\sin x + C$.",
+      "credit": {
+        "poser": "@sonukg4india",
+        "posted": "2024-01-16",
+        "problem": "https://x.com/sonukg4india/status/1",
+        "solution": "https://x.com/sayedhfatimi/status/1747164600204775785"
+      },
+      "files": {
+        "dark": "integral-of-cos-cubed/sheet.dark.svg",
+        "light": "integral-of-cos-cubed/sheet.light.svg",
+        "pdf": "integral-of-cos-cubed/sheet.pdf",
+        "png": "integral-of-cos-cubed/sheet.png",
+        "share": "integral-of-cos-cubed/share.png"
+      },
+      "id": "LAT-F4",
+      "slug": "integral-of-cos-cubed",
+      "title": "Integral of cos³x"
+    },
+    {
+      "added": "2026-12-17",
+      "alt": "A proof of Euler's formula: e to the i theta equals cos theta plus i sin theta.",
+      "caption": "Euler's formula, $e^{i\\theta} = \\cos\\theta + i\\sin\\theta$, from a function whose derivative is zero.",
+      "credit": null,
+      "files": {
+        "dark": "eulers-formula/sheet.dark.svg",
+        "light": "eulers-formula/sheet.light.svg",
+        "pdf": "eulers-formula/sheet.pdf",
+        "png": "eulers-formula/sheet.png",
+        "share": null
+      },
+      "id": "LAT-F2",
+      "slug": "eulers-formula",
+      "title": "Euler's formula"
+    }
+  ],
+  "version": 1
+}

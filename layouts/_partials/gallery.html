@@ -1,0 +1,13 @@
+{{- /* The gallery, on the home page and on /sheets/: every page of section `sheets` in the
+       manifest's order (front matter `order`, 0 = newest), each tile a link to the page with its
+       sheet and title. */ -}}
+{{- $sheets := sort (where site.RegularPages "Section" "sheets") "Params.order" -}}
+{{- with $sheets }}
+<ul class="lateral-gallery">
+  {{- range . }}
+  <li><a class="lateral-tile" href="{{ .RelPermalink }}">{{ partial "sheet-image.html" (dict "page" . "alt" "" "lazy" true) }}<span class="lateral-tile-title">{{ .Title }}</span></a></li>
+  {{- end }}
+</ul>
+{{- else }}
+<p class="lateral-empty">No sheets yet: the first ones are on their way.</p>
+{{- end }}

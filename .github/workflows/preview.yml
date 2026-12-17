@@ -1,0 +1,99 @@
+# Builds the site from main and uploads it as a Worker version with the preview alias "preview",
+# served at PREVIEW_URL (a workers.dev Version URL). It never runs `wrangler deploy`, so the live
+# site is untouched. `versions upload` needs the Worker to exist first: the first deploy.yml run
+# creates it. A preview is not private: anyone with PREVIEW_URL can read it (noindex keeps it out
+# of search).
+# Runs in the `cloudflare-production` environment, the only home of CLOUDFLARE_API_TOKEN, which
+# admits main and v* tags: dispatch it from main.
+# The build is told its address (PREVIEW_BASE_URL), so canonical and link-preview URLs stay on the
+# preview, and every response carries `X-Robots-Tag: noindex`. No analytics (HUGO_CF_BEACON_TOKEN
+# isn't set): previews stay out of the site's numbers.
+name: preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lateral-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    # CLOUDFLARE_API_TOKEN lives only in the cloudflare-production environment
+    environment: cloudflare-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      # preview-<worker name>.<account workers.dev subdomain>.workers.dev; checked against
+      # wrangler's answer after the upload
+      PREVIEW_URL: https://preview-lateral.sayedhfatimi.workers.dev/
+      REF_NAME: ${{ github.ref_name }}
+    steps:
+      - name: Check out the site
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache Hugo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .bin
+          key: hugo-${{ runner.os }}-${{ hashFiles('scripts/install-hugo.sh') }}
+
+      - name: Install Hugo (pinned, checksum-verified)
+        run: scripts/install-hugo.sh
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Cache bun installs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install wrangler
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: PREVIEW_BASE_URL="$PREVIEW_URL" scripts/build.sh
+
+      - name: Check links
+        run: bun scripts/check-links.ts public
+
+      - name: Upload the preview version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+          SITE_SHA: ${{ github.sha }}
+        run: |
+          bunx wrangler versions upload --preview-alias preview \
+            --message "preview: lateral ${REF_NAME:0:60} · ${SITE_SHA:0:7}"
+          # the URLs come from wrangler's machine-readable record, never from its terminal text
+          record=$(jq -c 'select(.type == "version-upload")' "$WRANGLER_OUTPUT_FILE_PATH" | tail -n 1)
+          alias_url=$(jq -r '.preview_alias_url // empty' <<<"$record")
+          version_url=$(jq -r '.preview_url // empty' <<<"$record")
+          version_id=$(jq -r '.version_id // empty' <<<"$record")
+          {
+            echo "### Preview of \`$REF_NAME\`"
+            echo "- Alias: ${alias_url:-none reported}"
+            echo "- This version: ${version_url:-none reported} (\`$version_id\`)"
+            echo "- Commit \`${SITE_SHA:0:7}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$alias_url" ]; then
+            echo "::error::wrangler reported no preview alias URL (are preview_urls on, and does the Worker exist?)"
+            exit 1
+          fi
+          # the build's links point at PREVIEW_URL; a different alias address would break them
+          if [ "${alias_url%/}/" != "$PREVIEW_URL" ]; then
+            echo "::error::the alias is served at $alias_url, but the build used $PREVIEW_URL; update PREVIEW_URL in preview.yml"
+            exit 1
+          fi
+          echo "preview: $alias_url"

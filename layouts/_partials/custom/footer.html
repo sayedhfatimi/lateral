@@ -1,0 +1,13 @@
+{{- /* The footer on every page: the two licences, the Valeon byline, the author on X, and when the
+       site was built. */ -}}
+<div class="lateral-footer">
+  <p>
+    Sheets <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="license noreferrer">CC BY 4.0</a>
+    · Code <a href="https://github.com/sayedhfatimi/lateral/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT</a>
+    · <span class="lateral-footer-valeon">A Valeon project</span>
+  </p>
+  <p class="lateral-footer-meta">
+    {{- with site.Params.author.x }}<a href="https://x.com/{{ . }}" target="_blank" rel="noreferrer">@{{ . }} on X</a> · {{ end -}}
+    built <time datetime="{{ now.UTC.Format "2006-01-02" }}">{{ now.UTC.Format "2 January 2006" }}</time>
+  </p>
+</div>

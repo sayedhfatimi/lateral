@@ -1,0 +1,10 @@
+{{- /* A sheet as its two A4 SVGs, light and dark: custom.css shows the one that matches the theme
+       (html.dark), so the sheet's ground is always the page's. Called with
+       (dict "page" <sheet page> "alt" <optional override> "lazy" <bool>): the gallery passes
+       alt "" (the tile's title names the link) and lazy true. */ -}}
+{{- $page := .page -}}
+{{- $alt := cond (isset . "alt") .alt $page.Params.alt -}}
+{{- with $page.Params.files -}}
+<img class="sheet-light" src="{{ .light | relURL }}" alt="{{ $alt }}" width="210" height="297"{{ if $.lazy }} loading="lazy"{{ end }} />
+<img class="sheet-dark" src="{{ .dark | relURL }}" alt="{{ $alt }}" width="210" height="297"{{ if $.lazy }} loading="lazy"{{ end }} />
+{{- end -}}

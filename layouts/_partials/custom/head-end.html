@@ -1,0 +1,25 @@
+{{- /* Added to every page's <head>, after Hextra's own tags. Hextra writes the description,
+       canonical link, Open Graph and Twitter tags; a sheet's front matter gives them its
+       `description` (the caption without $) and `images` (its 4:5 image, else its A4 PNG). This
+       adds what they leave out. */ -}}
+{{- /* the browser chrome on the sheets' own grounds (valeon-light, valeon-dark) */}}
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F8F4" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161D19" />
+{{- /* the link preview's alt text: a sheet's own alt, else the brand card's (params.imageAlt) */}}
+{{- with .Params.alt | default (cond (not .Params.images) site.Params.imageAlt "") }}
+<meta property="og:image:alt" content="{{ . }}" />
+<meta name="twitter:image:alt" content="{{ . }}" />
+{{- end }}
+{{- /* KaTeX for a caption's maths. Hextra's head loads it when the page's content set `hasMath`,
+       but it checks before the body renders the caption (.RenderString in sheets/single.html), and
+       a sheet page has no content, so a sheet whose caption has `$` loads it here. */}}
+{{- if and .IsPage (eq .Section "sheets") (strings.Contains (.Params.caption | default "") "$") (not (.Store.Get "hasMath")) }}
+{{ partialCached "scripts/katex.html" . }}
+{{- end }}
+{{- /* Cloudflare Web Analytics: no cookies, so no consent banner. Only when the deploy sets the token
+       (deploy.yml, from the secret CF_BEACON_TOKEN); the snippet as the dashboard gives it. No
+       integrity=: Cloudflare says SRI can't be applied safely, because beacon.min.js isn't
+       version-pinned and changes. */ -}}
+{{- with getenv "HUGO_CF_BEACON_TOKEN" }}
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ . }}"}'></script>
+{{- end }}
