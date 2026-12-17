@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-// The link checker (scripts/check-links.ts) on small fixtures. Copied from object0-site's test of
+// The link checker (scripts/check-links.ts) on small fixtures. Copied from the Valeon docs sites' test of
 // the same script; the site's own builds are tested in scripts/site.test.ts.
 setDefaultTimeout(30_000);
 

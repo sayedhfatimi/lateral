@@ -1,0 +1,25 @@
+// Deploys public/ (the built site) as a static-assets-only Worker. It is public: no Access.
+//   - no "main": there is no Worker script, only assets.
+//   - workers_dev false: the site is served only on its custom domain (lateralmaths.dev),
+//     attached once outside this file, so there are no "routes" here either and the deploy
+//     token needs no zone permission.
+//   - preview_urls true: `wrangler versions upload --preview-alias preview` (preview.yml) serves
+//     a version at https://preview-lateral.<account subdomain>.workers.dev. An explicit true
+//     enables these Version URLs whatever workers_dev says; they exist only on workers.dev.
+//   - not_found_handling "404-page": an unknown path gets public/404.html with status 404.
+//   - public/_headers (from static/_headers) sets response headers; wrangler doesn't upload it
+//     as an asset.
+//   - compatibility_date 2026-12-15: the newest the pinned wrangler's local runtime accepts, so
+//     `wrangler dev` works without a flag; for an assets-only Worker the date changes nothing.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lateral",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": false,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

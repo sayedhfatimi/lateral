@@ -1,6 +1,6 @@
 /* lateralmaths.dev: Hextra in the Valeon palette, as the sheets wear it, plus the gallery, the sheet
    page and the footer. The mapping of the Valeon UI tokens (valeon-org ui/src/styles/globals.css)
-   onto the theme's variables is convex-email-site's: primary = Valeon deep green (light) / gold
+   onto the theme's variables is the Valeon docs sites' own: primary = Valeon deep green (light) / gold
    (dark), the theme's grey and neutral scales re-tinted to Valeon's green-grey. Two changes:
    - the page ground is the sheets' own, as hex: valeon-figures' valeon-light #F2F8F4 and
      valeon-dark #161D19 (specs/registry/valeon.yaml), so a sheet sits on the page with no
