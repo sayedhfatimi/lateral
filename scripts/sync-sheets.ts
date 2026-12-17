@@ -122,6 +122,8 @@ function slugsOnSite(siteRoot: string): Set<string> {
 export interface SyncIO {
   copyFile?: (from: string, to: string) => void;
   rename?: (from: string, to: string) => void;
+  /** the renames that put the site back after a failure */
+  undoRename?: (from: string, to: string) => void;
 }
 
 /**
@@ -183,6 +185,8 @@ export function syncSheets(
   const copy = io.copyFile ?? copyFileSync;
   const move = io.rename ?? renameSync;
   const staging = mkdtempSync(join(siteRoot, STAGING_PREFIX));
+  let synced = false;
+  let keep = false;
   try {
     const written: string[] = [];
     const removed: string[] = [];
@@ -217,23 +221,43 @@ export function syncSheets(
         join(staging, "old-content", `${sheet.slug}.md`),
       ]);
     });
-    swapIn(siteRoot, swaps, move);
+    swapIn(siteRoot, staging, swaps, move, io.undoRename ?? renameSync);
+    synced = true;
     return { written, removed };
+  } catch (error) {
+    // a rollback that couldn't finish leaves originals in the staging folder: keep it
+    if (error instanceof RollbackError) keep = true;
+    throw error;
   } finally {
     // the staged copies if the swap failed, else the old folders and pages it moved aside
-    rmSync(staging, { recursive: true, force: true });
+    if (!keep)
+      try {
+        rmSync(staging, { recursive: true, force: true });
+      } catch (error) {
+        // never hide the sync's own error, nor fail a sync that is done: say so and go on
+        console.warn(
+          `warning: couldn't remove ${staging} (${(error as Error).message})${synced ? "; the sync itself is complete" : ""}`,
+        );
+      }
   }
 }
 
+/** A swap failed and putting the site back failed too: the site is half-synced, and the
+ *  originals not yet restored are in the staging folder, which is kept. */
+export class RollbackError extends AggregateError {}
+
 /**
  * Moves each staged folder or page to its target (relative to `siteRoot`), the target's current
- * one first moved aside to `old`. Undoes every move it made, in reverse, if any fails, and removes
- * the parent folders it had to create, then rethrows.
+ * one first moved aside to `old`. If any move fails, undoes every move it made, in reverse, and
+ * removes the parent folders it had to create, then rethrows; if an undo step fails too, carries
+ * on with the rest and throws a RollbackError holding every error.
  */
 function swapIn(
   siteRoot: string,
+  staging: string,
   swaps: [staged: string, target: string, old: string][],
   move: (from: string, to: string) => void,
+  undoMove: (from: string, to: string) => void,
 ): void {
   const undo: (() => void)[] = [];
   try {
@@ -244,15 +268,29 @@ function swapIn(
     }
     for (const [staged, relativeTarget, old] of swaps) {
       const target = join(siteRoot, relativeTarget);
-      if (existsSync(target)) {
+      // lstat, not exists: a dangling link or an unreadable entry is still something to move aside
+      if (lstatSync(target, { throwIfNoEntry: false })) {
         move(target, old);
-        undo.push(() => renameSync(old, target));
+        undo.push(() => undoMove(old, target));
       }
       move(staged, target);
-      undo.push(() => renameSync(target, staged));
+      undo.push(() => undoMove(target, staged));
     }
   } catch (error) {
-    for (const step of undo.reverse()) step();
+    const failed: unknown[] = [];
+    for (const step of undo.reverse())
+      try {
+        step();
+      } catch (undoError) {
+        failed.push(undoError);
+      }
+    if (failed.length > 0)
+      throw new RollbackError(
+        [error, ...failed],
+        `the sync failed (${(error as Error).message}) and so did putting the site back ` +
+          `(${failed.length} step(s)): the site is half-synced. The originals not yet restored ` +
+          `are in ${staging}/old-*; restore with git or by hand.`,
+      );
     throw error;
   }
 }

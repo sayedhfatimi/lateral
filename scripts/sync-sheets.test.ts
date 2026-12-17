@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { syncSheets } from "./sync-sheets";
+import { RollbackError, syncSheets } from "./sync-sheets";
 
 const FIXTURE = join(import.meta.dir, "fixtures/export");
 const INDEX = '---\ntitle: "Sheets"\n---\n';
@@ -390,6 +390,65 @@ describe("syncSheets", () => {
       expect([failAt, treeHash(root)]).toEqual([failAt, before]);
       expect(existsSync(join(root, "static"))).toBe(false);
     }
+  });
+
+  test("a failing undo keeps the originals in the staging folder and says so", () => {
+    const root = site();
+    syncSheets(exported(), root);
+    const pdf = readFileSync(join(root, `static/sheets/${COS}/sheet.pdf`));
+    const next = exported((m) => {
+      (m.sheets[1] as Obj).caption = "Edited.";
+    });
+    writeFileSync(join(next, COS, "sheet.pdf"), "%PDF-1.4 new\n");
+    let renames = 0;
+    let undos = 0;
+    let error: unknown;
+    try {
+      syncSheets(next, root, {
+        // fail late in the swap, once COS's folder has been swapped
+        rename: (from, to) => {
+          if (++renames === 4) throw new Error("rename (injected)");
+          renameSync(from, to);
+        },
+        // and fail the undo that would put COS's new folder back in staging
+        undoRename: (from, to) => {
+          if (++undos === 2) throw new Error("undo (injected)");
+          renameSync(from, to);
+        },
+      });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(RollbackError);
+    const rollback = error as RollbackError;
+    // the sync's own error first, then every undo that failed (restoring COS's original over its
+    // new folder fails too, since the new one couldn't be moved out)
+    const messages = rollback.errors.map((e) => (e as Error).message);
+    expect(messages[0]).toBe("rename (injected)");
+    expect(messages).toContain("undo (injected)");
+    expect(messages.some((m) => m.includes("ENOTEMPTY"))).toBe(true);
+    expect(rollback.message).toContain("half-synced");
+    // the staging folder is kept, named in the message, and still holds the original sheet
+    const kept = readdirSync(root).filter((f) => f.startsWith(".sync-sheets-"));
+    expect(kept).toHaveLength(1);
+    expect(rollback.message).toContain(kept[0]);
+    expect(
+      readFileSync(join(root, kept[0] ?? "", `old-static/${COS}/sheet.pdf`)),
+    ).toEqual(pdf);
+  });
+
+  test("a rename failing during a sync that creates content/ removes it again", () => {
+    const root = tempDir();
+    const before = treeHash(root);
+    expect(() =>
+      syncSheets(exported(), root, {
+        rename: () => {
+          throw new Error("rename (injected)");
+        },
+      }),
+    ).toThrow("rename (injected)");
+    expect(treeHash(root)).toBe(before);
+    expect(readdirSync(root)).toEqual([]);
   });
 
   test("leaves no staging folder behind", () => {
