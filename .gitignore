@@ -1,0 +1,7 @@
+# build outputs and tools; never committed
+public/
+.bin/
+node_modules/
+resources/
+.hugo_build.lock
+.wrangler/

@@ -1,0 +1,3 @@
+# Tests live in scripts/ (the vendored theme has none, but keep bun out of it).
+[test]
+root = "scripts"
