@@ -11,7 +11,7 @@ Licences: the sheets (every file under `static/sheets/`, and the titles, caption
 | Path | What it does |
 |---|---|
 | `scripts/manifest.ts` | The manifest of a valeon-figures export (`version` 1), typed, and `parseManifest`, which validates it with hand-written guards mirroring valeon-figures' own rules. Anything unknown or malformed is refused, naming its JSON path (`sheets[1].files.share`). |
-| `scripts/sync-sheets.ts` | `bun scripts/sync-sheets.ts <export dir>`: checks the whole export first (the manifest parses, every listed file is a regular file inside the export, no slug already on the site has gone), then replaces each sheet's `static/sheets/<slug>/` and writes `content/sheets/<slug>.md`, front matter only. All or nothing: everything is staged in `.sync-sheets-*/` and swapped into place, and any failure leaves the site as it was. A released slug is never removed by a sync. |
+| `scripts/sync-sheets.ts` | `bun scripts/sync-sheets.ts <export dir>`: checks the whole export first (the manifest parses, every listed file is a regular file inside the export, no slug already on the site has gone), then replaces each sheet's `static/sheets/<slug>/` and writes `content/sheets/<slug>.md`, front matter only. All or nothing: everything is staged in `.sync-sheets-*/` and swapped into place, and any failure leaves the site as it was (should putting it back fail too, the staging folder is kept with the originals, and the error names it). A released slug is never removed by a sync. |
 | `content/sheets/<slug>.md` | Written by the sync, never by hand: `title`, `date` (the day the sheet was added), `order` (0 = newest), `figure`, `caption`, `alt`, `description` (the caption without `$`), `images` (the 4:5 image, else the A4 PNG), `credit` (for a problem from X) and `files`. |
 | `content/_index.md`, `content/about.md` | The home page's introduction and the About page: the only prose written here. |
 | `hugo.toml` | Site settings: `$…$` maths through Goldmark's passthrough to KaTeX, HTML only (no taxonomies or RSS), sheets dated in the future still built, the menu, search, the theme toggle, and the theme imported under `[module]` so its own favicons, manifest and logos stay out. |
@@ -44,17 +44,21 @@ Builds need the network: Hextra fetches KaTeX's stylesheet at build time for pag
 
 ## Sync an export from valeon-figures
 
-Sheets arrive only this way. In a valeon-figures checkout, at the commit whose sheets are to go live (see its README for its Python environment), export the collection; then sync it into this repo and commit the result:
+Sheets arrive only this way. valeon-figures is a private repository (this one is public); its Python runs only in its `vf-dev` container. In a valeon-figures checkout at `~/Projects/valeon-figures`, at the commit whose sheets are to go live, export the collection in `vf-dev`; then sync it into this repo and commit the result:
 
 ```bash
-./vf export --post LAT --out <tmp>                                 # in valeon-figures
-bun scripts/sync-sheets.ts <tmp>                                    # here
+# in ~/Projects/valeon-figures, inside vf-dev
+# (docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/vf" -w /vf vf-dev <command>)
+./vf export --post LAT --out out/lat-export
+
+# here
+bun scripts/sync-sheets.ts ~/Projects/valeon-figures/out/lat-export
 bun run check && scripts/build.sh && bun scripts/check-links.ts public
 git add content/sheets static/sheets
 git commit -m "content: launch sheets from valeon-figures <short sha>"
 ```
 
-`<tmp>` is an empty folder (the export refuses a non-empty one); `<short sha>` is valeon-figures' commit. The sync refuses, writing nothing, when the export is malformed, a listed file is missing, or a slug already on the site is missing from the export: a published sheet's address never changes or disappears by accident. To change a sheet, change it in valeon-figures and export again; the sync replaces its files and removes any the new export no longer has (a 4:5 image that stopped fitting).
+`out/lat-export` must be absent or empty first (the export refuses a folder with anything in it); it is inside the mounted checkout, so it outlives the container. `<short sha>` is valeon-figures' commit. The sync refuses, writing nothing, when the export is malformed, a listed file is missing, or a slug already on the site is missing from the export: a published sheet's address never changes or disappears by accident. To change a sheet, change it in valeon-figures and export again; the sync replaces its files and removes any the new export no longer has (a 4:5 image that stopped fitting).
 
 ## Tests
 
@@ -65,17 +69,17 @@ bun run check    # Biome, then bun test
 - `manifest.test.ts`: the parser on the fixture export and on every kind of drift it refuses.
 - `sync-sheets.test.ts`: what a sync writes and removes, everything it refuses, and that a failure part-way leaves the site unchanged.
 - `site.test.ts`: builds the fixture export with the pinned Hugo (skipped, with a message, when `.bin/hugo` is missing); any Hugo warning fails the build. The gallery order, the sheet page, maths, caption safety, credit, link previews, grounds, beacon, preview builds, 404 page, search index, footer and favicons.
-- `deploy-switch.test.ts`: runs `deploy.yml`'s checks as written (the tag switch, the commit-on-main check, the version check) and scans every workflow for who reads the Cloudflare token, who sets the beacon token, and the action pins.
+- `deploy-switch.test.ts`: runs `deploy.yml`'s checks as written (the tag switch, the annotated-tag and commit-on-main check, the version check) and scans every workflow for who reads the Cloudflare token, who sets the beacon token, and the action pins.
 - `check-links.test.ts`, `hextra-copies.test.ts` (the files copied from Hextra differ from it only in marked hunks), `names.test.ts` (no names left from the sites this one was copied from).
 
 ## Releases
 
-Production deploys only from an annotated `v*` tag of a commit on `main`; a push to `main` deploys nothing.
+Production deploys only from an annotated `v*` tag of a commit on `main` (`deploy.yml` checks both); a push to `main` deploys nothing.
 
 1. Merge to `main`.
 2. Bump the version in `package.json` in a commit of its own, holding only the bump (`chore: X.Y.Z`).
-3. Tag it: `git tag -a vX.Y.Z -m vX.Y.Z`, then push the commit and the tag.
-4. `deploy.yml` runs on the tag push. Its `check` job fails unless the run is on a `v*` tag of a commit on `main`. A tag push deploys only when the repository variable `AUTO_DEPLOY` is `true`; otherwise it deploys nothing and says so in a warning and the job summary. Run `deploy.yml` by hand on the tag ("Use workflow from" → the tag) to deploy it whatever `AUTO_DEPLOY` says; a dispatch on a branch fails. The deploy job builds the tag with the analytics beacon, fails unless `public/version.txt` matches the tag, checks the links, and runs `wrangler deploy`.
+3. Tag it, annotated: `git tag -a vX.Y.Z -m vX.Y.Z`. Push `main` first, then the tag (`git push origin main`, then `git push origin vX.Y.Z`): a tag whose commit isn't on `main` yet fails the check.
+4. `deploy.yml` runs on the tag push. Its `check` job fails unless the run is on an annotated `v*` tag of a commit on `main`, and hands that commit, by SHA, to the deploy job. A tag push deploys only when the repository variable `AUTO_DEPLOY` is `true`; otherwise it deploys nothing and says so in a warning and the job summary. Run `deploy.yml` by hand on the tag ("Use workflow from" → the tag) to deploy it whatever `AUTO_DEPLOY` says; a dispatch on a branch fails. The deploy job builds that commit with the analytics beacon, fails unless `public/version.txt` matches the tag, checks the links, and runs `wrangler deploy`.
 
 `ci.yml` checks every push and pull request: Biome, `bun test`, a build, the link check and a wrangler dry run. `preview.yml`, run by hand from `main`, uploads a noindex build without analytics as a Worker version with the alias `preview` (https://preview-lateral.sayedhfatimi.workers.dev/), never touching the live site; it needs the Worker, which the first deploy creates.
 
