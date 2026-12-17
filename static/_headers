@@ -1,0 +1,4 @@
+# Workers static-assets headers (https://developers.cloudflare.com/workers/static-assets/headers/).
+# Copied into public/ by Hugo; wrangler reads it and never serves it. No rules yet: the defaults
+# suit every file here. scripts/build.sh appends a noindex rule for every path to a preview
+# build's copy.

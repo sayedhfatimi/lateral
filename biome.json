@@ -8,6 +8,7 @@
       "!layouts",
       "!**/*.md",
       "!scripts/fixtures",
+      "!assets/json",
       "!static/sheets"
     ]
   },
