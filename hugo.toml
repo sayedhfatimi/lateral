@@ -63,6 +63,7 @@ timeout = "120s"
   # sheet, 1200×630, rendered from valeon-figures; a sheet's page sets its own (`images`, written
   # by scripts/sync-sheets.ts), which Hextra uses instead
   images = ["brand/lateral-og-light.png"]
+  imageAlt = "Lateral, a Valeon project" # the card's alt text (custom/head-end.html)
   displayUpdatedDate = false
   [params.author]
     x = "sayedhfatimi"

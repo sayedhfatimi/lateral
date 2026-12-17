@@ -5,7 +5,8 @@
 {{- /* the browser chrome on the sheets' own grounds (valeon-light, valeon-dark) */}}
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F8F4" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161D19" />
-{{- with .Params.alt }}
+{{- /* the link preview's alt text: a sheet's own alt, else the brand card's (params.imageAlt) */}}
+{{- with .Params.alt | default (cond (not .Params.images) site.Params.imageAlt "") }}
 <meta property="og:image:alt" content="{{ . }}" />
 <meta name="twitter:image:alt" content="{{ . }}" />
 {{- end }}
