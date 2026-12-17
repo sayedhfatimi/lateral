@@ -221,6 +221,127 @@ describe("deploy.yml", () => {
   });
 });
 
+describe("deploy.yml's main check", () => {
+  // A v* tag on a commit that isn't on main (a tag pushed from a branch) must never deploy: the
+  // check job checks the tagged commit out with full history and fails unless it is an ancestor
+  // of origin/main, before the deploy job can start.
+  const steps = check.steps;
+  const switchAt = steps.findIndex((s) => s.id === "switch");
+  const checkoutAt = steps.findIndex((s) => s.name === "Check out the history");
+  const onMainAt = steps.findIndex((s) => s.id === "on-main");
+  const onMain = steps[onMainAt];
+
+  test("the check job checks out the history and runs the check after the switch", () => {
+    expect(switchAt).toBe(0);
+    expect(checkoutAt).toBeGreaterThan(switchAt);
+    expect(onMainAt).toBeGreaterThan(checkoutAt);
+    const checkout = steps[checkoutAt];
+    expect(checkout?.uses?.startsWith("actions/checkout@")).toBe(true);
+    expect(checkout?.with).toEqual({
+      "fetch-depth": 0,
+      "persist-credentials": false,
+    });
+    expect(onMain?.run).toContain("git merge-base --is-ancestor");
+    // values come in through env, never as expressions inside the script
+    expect(onMain?.run).not.toContain("$" + "{{");
+    expect(onMain?.env).toEqual({ TAG: expr("steps.switch.outputs.tag") });
+    // and the deploy job waits for the whole check job
+    expect((deploy.jobs.deploy as Job).needs).toBe("check");
+  });
+
+  /** A remote with main and a side branch, a clone of it, and an annotated tag on `on`. */
+  function repo(on: "main" | "side") {
+    const d = mkdtempSync(join(tmpdir(), "lateral-onmain-"));
+    temps.push(d);
+    const git = (cwd: string, ...args: string[]) => {
+      const r = Bun.spawnSync(["git", ...args], {
+        cwd,
+        env: {
+          PATH: process.env.PATH,
+          HOME: d,
+          GIT_AUTHOR_NAME: "t",
+          GIT_AUTHOR_EMAIL: "t@example.invalid",
+          GIT_COMMITTER_NAME: "t",
+          GIT_COMMITTER_EMAIL: "t@example.invalid",
+          GIT_CONFIG_NOSYSTEM: "1",
+        },
+      });
+      if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+      return r.stdout.toString().trim();
+    };
+    const remote = join(d, "remote");
+    Bun.spawnSync(["mkdir", "-p", remote]);
+    git(remote, "init", "-q", "-b", "main");
+    git(remote, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "one");
+    git(remote, "checkout", "-q", "-b", "side");
+    git(remote, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "side");
+    git(remote, "checkout", "-q", "main");
+    git(remote, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "two");
+    git(remote, "tag", "-a", "--no-sign", "-m", "v0.1.0", "v0.1.0", on);
+    const clone = join(d, "clone");
+    git(d, "clone", "-q", remote, clone);
+    // GITHUB_SHA for a tag push of an annotated tag may name the tag object; the script peels it
+    const sha = git(clone, "rev-parse", "refs/tags/v0.1.0");
+    return { clone, sha };
+  }
+
+  function runOnMain(clone: string, sha: string) {
+    const summary = join(clone, "..", "summary");
+    writeFileSync(summary, "");
+    const r = Bun.spawnSync(
+      [
+        "bash",
+        "--noprofile",
+        "--norc",
+        "-eo",
+        "pipefail",
+        "-c",
+        onMain?.run ?? "exit 99",
+      ],
+      {
+        cwd: clone,
+        env: {
+          PATH: process.env.PATH,
+          GITHUB_SHA: sha,
+          TAG: "v0.1.0",
+          GITHUB_STEP_SUMMARY: summary,
+        },
+      },
+    );
+    return {
+      code: r.exitCode,
+      log: r.stdout.toString() + r.stderr.toString(),
+      summary: readFileSync(summary, "utf8"),
+    };
+  }
+
+  test("a tag on main passes", () => {
+    const { clone, sha } = repo("main");
+    const { code, log } = runOnMain(clone, sha);
+    expect([code, log]).toEqual([0, expect.stringContaining("is on main")]);
+  });
+
+  test("a tag on a commit that isn't on main fails, with an error and a summary", () => {
+    const { clone, sha } = repo("side");
+    const { code, log, summary } = runOnMain(clone, sha);
+    expect(code).toBe(1);
+    expect(log).toContain("::error::");
+    expect(summary).toContain("not on main");
+  });
+
+  test("a GITHUB_SHA that isn't the tag's commit fails", () => {
+    const { clone } = repo("main");
+    const other = Bun.spawnSync(["git", "rev-parse", "origin/main~1"], {
+      cwd: clone,
+    })
+      .stdout.toString()
+      .trim();
+    const { code, log } = runOnMain(clone, other);
+    expect(code).toBe(1);
+    expect(log).toContain("::error::");
+  });
+});
+
 describe("the Cloudflare token", () => {
   // The token lives only in the `cloudflare-production` environment, which admits main and v*
   // tags: a job outside it can't read the token, whatever its workflow file says. Every workflow
