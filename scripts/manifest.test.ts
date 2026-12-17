@@ -69,7 +69,7 @@ describe("parseManifest", () => {
 
   test("refuses a manifest that isn't an object", () => {
     for (const value of [null, [], "x", 1])
-      expect(refusal(value)).toContain("manifest");
+      expect(refusal(value)).toContain("(the manifest): must be an object");
   });
 
   test("refuses an unknown top-level key, naming it", () => {
@@ -126,7 +126,14 @@ describe("parseManifest", () => {
   });
 
   test("refuses a bad title", () => {
-    for (const title of ["", "two\nlines", "x".repeat(81), 7]) {
+    for (const title of [
+      "",
+      "  ",
+      "two\nlines",
+      "two\rlines",
+      "x".repeat(81),
+      7,
+    ]) {
       const m = raw();
       sheet(m, 1).title = title;
       expect(refusal(m)).toContain("sheets[1].title");
@@ -134,6 +141,15 @@ describe("parseManifest", () => {
     const m = raw();
     sheet(m, 1).title = "x".repeat(80);
     expect(refusal(m)).toBe("");
+  });
+
+  test("accepts a leap day and an 80-character title of astral characters", () => {
+    const m = raw();
+    sheet(m, 1).added = "2024-02-29";
+    sheet(m, 1).title = "𝑥".repeat(80);
+    expect(refusal(m)).toBe("");
+    sheet(m, 1).title = "𝑥".repeat(81);
+    expect(refusal(m)).toContain("sheets[1].title");
   });
 
   test("refuses an added date that isn't a real ISO date", () => {
@@ -153,7 +169,7 @@ describe("parseManifest", () => {
   });
 
   test("refuses an id outside the post", () => {
-    for (const id of ["EUL-F1", "LAT-1", "LAT-F", "lat-F1", "LAT-F01"]) {
+    for (const id of ["EUL-F1", "LAT-1", "LAT-F", "lat-F1", "LAT-F1x"]) {
       const m = raw();
       sheet(m, 0).id = id;
       expect([id, refusal(m)]).toEqual([
@@ -163,8 +179,11 @@ describe("parseManifest", () => {
     }
   });
 
-  test("refuses an empty caption or alt", () => {
-    for (const key of ["caption", "alt"]) {
+  test("refuses an empty caption; an empty alt passes (valeon-figures allows one)", () => {
+    const ok = raw();
+    sheet(ok, 0).alt = "";
+    expect(refusal(ok)).toBe("");
+    for (const key of ["caption"]) {
       const m = raw();
       sheet(m, 0)[key] = "";
       expect(refusal(m)).toContain(`sheets[0].${key}`);
