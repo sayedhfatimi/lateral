@@ -102,6 +102,9 @@ function exactly(value: unknown, path: string, keys: readonly string[]): Json {
 function string(value: unknown, path: string): string {
   if (typeof value !== "string")
     throw new ManifestError(path, "must be a string");
+  // a lone surrogate (JSON allows "\\ud800") would make front matter no YAML parser reads
+  if (!value.isWellFormed())
+    throw new ManifestError(path, "holds a lone UTF-16 surrogate");
   return value;
 }
 

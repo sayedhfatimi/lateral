@@ -16,10 +16,11 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { type ManifestSheet, parseManifest } from "./manifest";
 
 /** where pages and files go, relative to the site root */
@@ -132,13 +133,22 @@ export function syncSheets(
   }
   const manifest = parseManifest(raw);
 
-  // 2. every file it lists, a regular file in the export (a symlink could point anywhere)
+  // 2. every file it lists, a regular file inside the export: not a symlink, and not reached
+  // through a symlinked folder (either could point anywhere)
+  const exportReal = realpathSync(exportDir) + sep;
   for (const sheet of manifest.sheets)
     for (const path of filesOf(sheet)) {
       const file = join(exportDir, path);
-      if (!existsSync(file) || !lstatSync(file).isFile())
+      if (!existsSync(file))
         throw new Error(
           `${sheet.id}: ${path} is listed in the manifest but isn't in the export`,
+        );
+      if (
+        !lstatSync(file).isFile() ||
+        !realpathSync(file).startsWith(exportReal)
+      )
+        throw new Error(
+          `${sheet.id}: ${path} isn't a regular file inside the export (a link or a folder?)`,
         );
     }
 
