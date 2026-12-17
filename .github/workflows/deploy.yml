@@ -7,6 +7,7 @@
 #   - workflow_dispatch: always deploys, and only when dispatched on a v* tag (pick the tag in
 #     "Use workflow from"). A dispatch on main or any branch fails, so a branch's templates can
 #     never go live.
+# Either way the tagged commit must be on main (a tag pushed from a branch fails).
 # The deploy job checks that package.json at the tag carries the tag's version (public/version.txt),
 # then the links, then runs `wrangler deploy`. The first deploy creates the Worker.
 # Secret: CLOUDFLARE_API_TOKEN, only in the `cloudflare-production` environment (deployment
@@ -67,6 +68,43 @@ jobs:
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # A v* tag deploys only a commit that is on main: a tag pushed from a branch, or on a commit
+      # main never took, fails here, before the deploy job can start.
+      - name: Check out the history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GITHUB_SHA is the run's commit (for an annotated tag it may name the tag object, so it is
+      # peeled); it must be the tag's commit, the one the deploy job checks out and builds.
+      - name: Check the tagged commit is on main
+        id: on-main
+        env:
+          TAG: ${{ steps.switch.outputs.tag }}
+        run: |
+          commit=$(git rev-parse --verify --quiet "$GITHUB_SHA^{commit}") || {
+            echo "::error::$GITHUB_SHA is not a commit in this repository"
+            exit 1
+          }
+          tagged=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}") || {
+            echo "::error::there is no tag $TAG"
+            exit 1
+          }
+          if [ "$commit" != "$tagged" ]; then
+            echo "::error::$TAG is on $tagged, but this run is for $commit"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            {
+              echo "### Failed: $TAG is not on main"
+              echo "\`$TAG\` tags \`${commit:0:7}\`, which is not on main. Production deploys only tags of commits on main."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$TAG ($commit) is not on main; production deploys only tags of commits on main"
+            exit 1
+          fi
+          echo "$TAG ($commit) is on main"
 
   deploy:
     needs: check
