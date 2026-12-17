@@ -424,30 +424,70 @@ describe.skipIf(!hasHugo)("the site", () => {
     expect(home).toMatch(/built <time datetime="\d{4}-\d{2}-\d{2}">/);
   });
 
-  test("the favicons are Lateral's, not Hextra's, each linked once its file is there", () => {
-    const LINKS = [
+  test("the favicons are Lateral's, not Hextra's, and resolve", () => {
+    const { site, pub } = fixture();
+    const home = pub("index.html");
+    for (const link of [
       '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />',
       '<link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />',
       '<link rel="icon" href="/brand/icon-192.png" type="image/png" sizes="192x192" />',
       '<link rel="apple-touch-icon" href="/brand/apple-icon.png" sizes="180x180" />',
-    ];
-    // until the brand files are in (B5): none, and none of Hextra's
-    const without = fixture().pub("index.html");
-    for (const link of LINKS) expect(without).not.toContain(link);
-    expect(without).not.toContain("site.webmanifest");
-    expect(without).not.toContain("favicon-16x16");
-    expect(existsSync(join(fixture().site, "public/favicon.svg"))).toBe(false);
-    // with them, all four
-    const branded = build({
-      sheets: null,
-      files: {
-        "static/favicon.ico": "ico",
-        "static/brand/icon.svg": "<svg/>",
-        "static/brand/icon-192.png": "png",
-        "static/brand/apple-icon.png": "png",
-      },
-    });
-    expect(branded.code).toBe(0);
-    for (const link of LINKS) expect(branded.pub("index.html")).toContain(link);
+    ])
+      expect(home).toContain(link);
+    // each one is in the build (the link check above covers them too), none of Hextra's is
+    for (const file of [
+      "favicon.ico",
+      "brand/icon.svg",
+      "brand/icon-192.png",
+      "brand/apple-icon.png",
+    ])
+      expect([file, existsSync(join(site, "public", file))]).toEqual([
+        file,
+        true,
+      ]);
+    expect(home).not.toContain("site.webmanifest");
+    expect(home).not.toContain("favicon-16x16");
+    expect(existsSync(join(site, "public/favicon.svg"))).toBe(false);
+    expect(existsSync(join(site, "public/site.webmanifest"))).toBe(false);
+  });
+
+  test("the navbar shows the compact lockup, light and dark, and no title text", () => {
+    const { site } = fixture();
+    for (const path of ["index.html", `sheets/${COS}/index.html`, "404.html"]) {
+      const html = fixture().pub(path);
+      const light =
+        /<img class="[^"]*hx:dark:hidden[^"]*" src="\/brand\/lateral-compact\.svg" alt="Lateral" height="32" width="94" \/>/;
+      const dark =
+        /<img class="[^"]*hx:dark:block[^"]*" src="\/brand\/lateral-compact\.on-dark\.svg" alt="Lateral" height="32" width="94" \/>/;
+      expect([path, light.test(html), dark.test(html)]).toEqual([
+        path,
+        true,
+        true,
+      ]);
+      // the lockup carries the name: nothing follows it in the title link
+      expect(html).toMatch(
+        /lateral-compact\.on-dark\.svg" alt="Lateral" height="32" width="94" \/>\s*<\/a>/,
+      );
+    }
+    for (const file of ["lateral-compact.svg", "lateral-compact.on-dark.svg"])
+      expect(existsSync(join(site, "public/brand", file))).toBe(true);
+  });
+
+  test("exactly one og:image: the brand card on the home page, the sheet's own on a sheet page", () => {
+    const { pub } = fixture();
+    for (const path of ["index.html", "about/index.html", "sheets/index.html"])
+      expect([path, metas(pub(path), "og:image")]).toEqual([
+        path,
+        [`${SITE}brand/lateral-og-light.png`],
+      ]);
+    expect(metas(pub(`sheets/${COS}/index.html`), "og:image")).toEqual([
+      `${SITE}sheets/${COS}/share.png`,
+    ]);
+    expect(metas(pub(`sheets/${EULER}/index.html`), "og:image")).toEqual([
+      `${SITE}sheets/${EULER}/sheet.png`,
+    ]);
+    expect(metas(pub("index.html"), "twitter:card")).toEqual([
+      "summary_large_image",
+    ]);
   });
 });
