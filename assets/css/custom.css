@@ -12,9 +12,9 @@
    Every text colour this file uses, against the page ground and the footer's (gray-100 light,
    neutral-900 dark), computed with the WCAG 2 formula:
      light, on #F2F8F4 / footer: gray-500 5.41 / 4.96, gray-600 6.33 / 5.80, gray-900 15.38 / 14.09,
-       primary (links) 8.01 / 7.34.
+       links (Hextra's primary-600) 9.01 / 8.28.
      dark, on #161D19 / footer: gray-500 5.36 / 4.92, gray-400 7.13 / 6.54, gray-300 8.35 / 7.66,
-       gray-50 14.91 / 13.68, primary (links) 8.97 / 8.23.
+       gray-50 14.91 / 13.68, links (primary-600) 8.07 / 7.42.
    None is below 4.5:1. The light accent #A08022 is 3.48:1 on its ground, so it is never text: it
    marks borders, the selection and focus, where 3:1 is the bar. The dark accent #D8B95A is 8.99:1. */
 
@@ -157,8 +157,9 @@
 .lateral-tile:focus-visible .sheet-dark {
   box-shadow: 0 0 0 2px var(--valeon-accent);
 }
+/* the ring above is a box-shadow, which forced-colours mode drops; a transparent outline shows there */
 .lateral-tile:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
 }
 .lateral-empty {
   margin-top: 2.5rem;
@@ -222,13 +223,22 @@
   margin-top: 0.5rem;
   font-size: 0.75rem;
 }
-.lateral-footer a:hover {
+/* Hextra's links inherit colour and drop the underline: underline the footer's so they read as links */
+.lateral-footer a {
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
+/* on paper the light sheet, whatever the screen's theme */
 @media print {
   .lateral-tile .sheet-light,
   .lateral-tile .sheet-dark {
     box-shadow: none;
+  }
+  .dark .sheet-light {
+    display: block;
+  }
+  .dark .sheet-dark {
+    display: none;
   }
 }
