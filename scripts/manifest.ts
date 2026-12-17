@@ -54,7 +54,8 @@ export interface Manifest {
 /** A slug: kebab-case, lower-case letters and digits. Never changed once released (it is the URL). */
 export const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const POST = /^[A-Z][A-Z0-9]*$/;
+/** valeon-figures' POST_KEY and FIGURE_ID (schema.py) */
+const POST = /^[A-Z][A-Z0-9]{1,5}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HANDLE = /^@[A-Za-z0-9_]{1,15}$/;
 const STATUS = /^https:\/\/x\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+$/;
@@ -126,7 +127,8 @@ function matching(
 function isoDate(value: unknown, path: string): string {
   const text = matching(value, path, DATE, "an ISO date (YYYY-MM-DD)");
   const [y, m, d] = text.split("-").map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(y, m - 1, d));
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d); // Date.UTC would read years 0-99 as 19xx
   if (
     date.getUTCFullYear() !== y ||
     date.getUTCMonth() !== m - 1 ||
@@ -206,7 +208,7 @@ const SHEET_KEYS = [
 function parseSheet(value: unknown, path: string, post: string): ManifestSheet {
   const raw = exactly(value, path, SHEET_KEYS);
   const id = string(raw.id, `${path}.id`);
-  if (!new RegExp(`^${post}-F[1-9]\\d*$`).test(id))
+  if (!new RegExp(`^${post}-F\\d+$`).test(id))
     throw new ManifestError(
       `${path}.id`,
       `${JSON.stringify(id)} is not a figure of ${post} (${post}-F<n>)`,
@@ -226,7 +228,9 @@ function parseSheet(value: unknown, path: string, post: string): ManifestSheet {
     title,
     added: isoDate(raw.added, `${path}.added`),
     caption: nonEmpty(raw.caption, `${path}.caption`),
-    alt: nonEmpty(raw.alt, `${path}.alt`),
+    // a string, possibly empty: valeon-figures doesn't require alt text, and a sheet it can export
+    // must not be refused here (an empty alt is for the owner to fix in the spec)
+    alt: string(raw.alt, `${path}.alt`),
     credit: parseCredit(raw.credit, `${path}.credit`),
     files: parseFiles(raw.files, `${path}.files`, slug),
   };
