@@ -59,16 +59,25 @@ timeout = "120s"
 
 [params]
   description = "Worked maths solutions, rendered as sheets: standard results proved cleanly and problems solved by unconventional methods, free to print and reuse under CC BY 4.0."
+  # the link preview (og:image, twitter:image) of the home page and every page that isn't a
+  # sheet, 1200×630, rendered from valeon-figures; a sheet's page sets its own (`images`, written
+  # by scripts/sync-sheets.ts), which Hextra uses instead
+  images = ["brand/lateral-og-light.png"]
   displayUpdatedDate = false
   [params.author]
     x = "sayedhfatimi"
   [params.math]
     engine = "katex"
   [params.navbar]
-    displayTitle = true
-    # the Lateral lockup replaces the title once the brand files are in (B5)
-    displayLogo = false
+    displayTitle = false # the lockup carries the name
+    displayLogo = true
     width = "wide"
+    # the compact lockup, rendered from valeon-figures (static/brand/, pinned by brand.test.ts)
+    [params.navbar.logo]
+      path = "brand/lateral-compact.svg"
+      dark = "brand/lateral-compact.on-dark.svg"
+      width = 94 # the compact lockup is 283.08×96
+      height = 32
   [params.page]
     width = "wide"
     displayPagination = false
