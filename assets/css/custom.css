@@ -1,0 +1,234 @@
+/* lateralmaths.dev: Hextra in the Valeon palette, as the sheets wear it, plus the gallery, the sheet
+   page and the footer. The mapping of the Valeon UI tokens (valeon-org ui/src/styles/globals.css)
+   onto the theme's variables is convex-email-site's: primary = Valeon deep green (light) / gold
+   (dark), the theme's grey and neutral scales re-tinted to Valeon's green-grey. Two changes:
+   - the page ground is the sheets' own, as hex: valeon-figures' valeon-light #F2F8F4 and
+     valeon-dark #161D19 (specs/registry/valeon.yaml), so a sheet sits on the page with no
+     visible edge in either theme (they are the same colours as Valeon's hsl(145 30% 96%) and
+     hsl(145 12% 10%), rounded);
+   - the accent is the sheets' gold, #A08022 (light) and #D8B95A (dark).
+   gray-500 / neutral-500 (Hextra's sidebar, TOC and breadcrumb text) are darker in light mode
+   (hsl 145 18% 36%) and lighter in dark mode (55%) than the reader's, so that text clears WCAG AA.
+   Every text colour this file uses, against the page ground and the footer's (gray-100 light,
+   neutral-900 dark), computed with the WCAG 2 formula:
+     light, on #F2F8F4 / footer: gray-500 5.41 / 4.96, gray-600 6.33 / 5.80, gray-900 15.38 / 14.09,
+       primary (links) 8.01 / 7.34.
+     dark, on #161D19 / footer: gray-500 5.36 / 4.92, gray-400 7.13 / 6.54, gray-300 8.35 / 7.66,
+       gray-50 14.91 / 13.68, primary (links) 8.97 / 8.23.
+   None is below 4.5:1. The light accent #A08022 is 3.48:1 on its ground, so it is never text: it
+   marks borders, the selection and focus, where 3:1 is the bar. The dark accent #D8B95A is 8.99:1. */
+
+:root {
+  --primary-hue: 145deg;
+  --primary-saturation: 54%;
+  --primary-lightness: 22%;
+
+  --valeon-bg: #f2f8f4;
+  --valeon-accent: #a08022;
+  --hx-color-white: var(--valeon-bg);
+
+  --hx-color-gray-50: hsl(145 22% 94%);
+  --hx-color-gray-100: hsl(145 20% 92%);
+  --hx-color-gray-200: hsl(145 20% 85%);
+  --hx-color-gray-300: hsl(145 16% 75%);
+  --hx-color-gray-400: hsl(145 12% 60%);
+  --hx-color-gray-500: hsl(145 18% 36%);
+  --hx-color-gray-600: hsl(145 20% 32%);
+  --hx-color-gray-700: hsl(145 30% 22%);
+  --hx-color-gray-800: hsl(145 40% 15%);
+  --hx-color-gray-900: hsl(145 54% 9%);
+
+  --hx-color-neutral-50: hsl(145 22% 94%);
+  --hx-color-neutral-200: hsl(145 20% 85%);
+  --hx-color-neutral-300: hsl(145 16% 75%);
+  --hx-color-neutral-400: hsl(145 12% 60%);
+  --hx-color-neutral-500: hsl(145 18% 36%);
+  --hx-color-neutral-600: hsl(145 20% 32%);
+  --hx-color-neutral-700: hsl(145 30% 22%);
+  --hx-color-neutral-800: hsl(145 40% 15%);
+  --hx-color-neutral-900: hsl(145 54% 9%);
+}
+
+.dark {
+  --primary-hue: 45deg;
+  --primary-saturation: 62%;
+  --primary-lightness: 60%;
+
+  --valeon-bg: #161d19;
+  --valeon-accent: #d8b95a;
+  --hx-color-dark: var(--valeon-bg);
+
+  /* the scale keeps its meaning (100 light … 900 dark) so the theme's dark: classes still read */
+  --hx-color-gray-50: hsl(47 18% 93%);
+  --hx-color-gray-100: hsl(47 18% 87%);
+  --hx-color-gray-200: hsl(47 12% 80%);
+  --hx-color-gray-300: hsl(145 6% 70%);
+  --hx-color-gray-400: hsl(145 8% 64%);
+  --hx-color-gray-500: hsl(145 6% 55%);
+  --hx-color-gray-600: hsl(145 6% 40%);
+  --hx-color-gray-700: hsl(145 8% 26%);
+  --hx-color-gray-800: hsl(145 8% 20%);
+  --hx-color-gray-900: hsl(145 10% 13%);
+
+  --hx-color-neutral-50: hsl(47 18% 93%);
+  --hx-color-neutral-200: hsl(47 12% 80%);
+  --hx-color-neutral-300: hsl(145 6% 70%);
+  --hx-color-neutral-400: hsl(145 8% 64%);
+  --hx-color-neutral-500: hsl(145 6% 55%);
+  --hx-color-neutral-600: hsl(145 6% 40%);
+  --hx-color-neutral-700: hsl(145 8% 26%);
+  --hx-color-neutral-800: hsl(145 8% 20%);
+  --hx-color-neutral-900: hsl(145 10% 13%);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--valeon-accent) 35%, transparent);
+}
+
+/* the theme hard-codes a white/near-black fade above the mobile menu's theme switch; fade into the
+   page ground instead */
+.hextra-sidebar-container [data-toggle-animation] {
+  box-shadow: 0 -12px 16px var(--valeon-bg);
+}
+
+/* ---- a sheet: its light SVG, or its dark one under html.dark (layouts/_partials/sheet-image.html) ----
+   Rules for the same element run from low to high specificity (Biome's noDescendingSpecificity). */
+
+.sheet-light,
+.sheet-dark {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 210 / 297;
+}
+.sheet-dark {
+  display: none;
+}
+.dark .sheet-light {
+  display: none;
+}
+.dark .sheet-dark {
+  display: block;
+}
+
+/* ---- the gallery (layouts/_partials/gallery.html) ---- */
+
+.lateral-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 2rem 1.5rem;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lateral-tile {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+/* the sheet's own ground is the page's, so a hairline marks where the page ends */
+.lateral-tile .sheet-light,
+.lateral-tile .sheet-dark {
+  border-radius: 0.25rem;
+  box-shadow: 0 0 0 1px var(--hx-color-gray-200);
+  transition: box-shadow 0.15s;
+}
+.dark .lateral-tile .sheet-dark {
+  box-shadow: 0 0 0 1px var(--hx-color-gray-700);
+}
+.lateral-tile-title {
+  display: block;
+  margin-top: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--hx-color-gray-900);
+}
+.dark .lateral-tile-title {
+  color: var(--hx-color-gray-50);
+}
+.lateral-tile:hover .lateral-tile-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Valeon's gold marks the tile under the pointer or the keyboard */
+.lateral-tile:hover .sheet-light,
+.lateral-tile:hover .sheet-dark,
+.lateral-tile:focus-visible .sheet-light,
+.lateral-tile:focus-visible .sheet-dark {
+  box-shadow: 0 0 0 2px var(--valeon-accent);
+}
+.lateral-tile:focus-visible {
+  outline: none;
+}
+.lateral-empty {
+  margin-top: 2.5rem;
+  color: var(--hx-color-gray-600);
+}
+.dark .lateral-empty {
+  color: var(--hx-color-gray-300);
+}
+
+/* ---- a sheet's page (layouts/sheets/single.html) ---- */
+
+.lateral-sheet {
+  max-width: 42rem;
+  margin: 0 auto 2rem;
+}
+.lateral-caption {
+  max-width: 42rem;
+  margin-inline: auto;
+  font-size: 1.0625rem;
+}
+.lateral-credit,
+.lateral-downloads,
+.lateral-licence,
+.lateral-cite {
+  max-width: 42rem;
+  margin-inline: auto;
+  font-size: 0.9375rem;
+  color: var(--hx-color-gray-600);
+  overflow-wrap: anywhere; /* the citation's URL */
+}
+.dark .lateral-credit,
+.dark .lateral-downloads,
+.dark .lateral-licence,
+.dark .lateral-cite {
+  color: var(--hx-color-gray-300);
+}
+.lateral-credit a,
+.lateral-downloads a,
+.lateral-licence a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---- the 404 page (layouts/404.html) ---- */
+
+.lateral-404 {
+  margin-top: 4rem;
+  text-align: center;
+}
+
+/* ---- footer (layouts/_partials/custom/footer.html) ---- */
+
+.lateral-footer {
+  padding: 2rem 0;
+  font-size: 0.875rem;
+}
+.lateral-footer-valeon {
+  font-weight: 600;
+}
+.lateral-footer-meta {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+}
+.lateral-footer a:hover {
+  text-decoration: underline;
+}
+
+@media print {
+  .lateral-tile .sheet-light,
+  .lateral-tile .sheet-dark {
+    box-shadow: none;
+  }
+}
