@@ -11,7 +11,7 @@ Gauss suggested calling +1, −1 and √−1 the *direct*, *inverse* and *latera
 
 ## How the sheets are checked
 
-Every result is checked by computer before its sheet is published, independently of the working on the sheet: an antiderivative is differentiated back to its integrand, an identity is simplified to zero or tested at many points, and a definite integral is compared with numerical integration. The working on each sheet is transcribed from the original solution and approved by its author. If you find a mistake, say so on X to [@sayedhfatimi](https://x.com/sayedhfatimi).
+Every result is checked by computer before its sheet is published, independently of the working on the sheet: an antiderivative is differentiated back to its integrand, an identity is simplified to zero or tested at many points, and a definite integral is compared with numerical integration. The working follows the original solution where there is one, with any step a student needs filled in, and every sheet is approved by its author. If you find a mistake, say so on X to [@sayedhfatimi](https://x.com/sayedhfatimi).
 
 ## Reusing the sheets
 

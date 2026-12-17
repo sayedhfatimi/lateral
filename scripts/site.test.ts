@@ -162,13 +162,18 @@ describe.skipIf(!hasHugo)("the site", () => {
   });
 
   test("a warning fails the test builds (so the builds above have none)", () => {
-    const { code } = build({
+    const probe = {
+      "layouts/_partials/custom/page-end.html": '{{ warnf "probe" }}',
+    };
+    // --quiet prints nothing, so the warning is shown to be the cause by the same build passing
+    // without HUGO_PANICONWARNING
+    expect(build({ sheets: null, files: probe }).code).not.toBe(0);
+    const allowed = build({
       sheets: null,
-      files: {
-        "layouts/_partials/custom/page-end.html": '{{ warnf "probe" }}',
-      },
+      files: probe,
+      env: { HUGO_PANICONWARNING: "false" },
     });
-    expect(code).not.toBe(0);
+    expect(allowed.code).toBe(0);
   });
 
   test("builds with no sheets, and the gallery says so", () => {
