@@ -5,3 +5,5 @@ node_modules/
 resources/
 .hugo_build.lock
 .wrangler/
+# a sync interrupted by a crash (scripts/sync-sheets.ts removes it otherwise)
+.sync-sheets-*/

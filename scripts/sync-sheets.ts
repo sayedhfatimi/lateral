@@ -8,15 +8,19 @@
 // Everything is checked before anything is written: the manifest parses (scripts/manifest.ts),
 // every file it lists exists in the export, and no slug already on the site has gone from the
 // manifest (a released URL can't disappear by accident; remove a page by hand, deliberately).
+// Then the write is all or nothing: everything is staged in .sync-sheets-*/ inside the site root
+// and swapped into place, and any failure puts the site back as it was.
 // content/sheets/_index.md, the section's own page, is never touched.
 import {
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -26,6 +30,8 @@ import { type ManifestSheet, parseManifest } from "./manifest";
 /** where pages and files go, relative to the site root */
 const CONTENT = "content/sheets";
 const STATIC = "static/sheets";
+/** the folder a sync stages its writes in, inside the site root; removed when the sync ends */
+const STAGING_PREFIX = ".sync-sheets-";
 /** the section's own page in CONTENT, never a sheet */
 const SECTION_INDEX = "_index.md";
 
@@ -112,14 +118,21 @@ function slugsOnSite(siteRoot: string): Set<string> {
   return slugs;
 }
 
+/** The file operations the write uses; tests inject failing ones. */
+export interface SyncIO {
+  copyFile?: (from: string, to: string) => void;
+  rename?: (from: string, to: string) => void;
+}
+
 /**
  * Syncs the export in `exportDir` into the site at `siteRoot`. Returns the files it wrote and the
  * files it removed (a sheet's old files the new export no longer has), as paths relative to
- * `siteRoot`. Throws, having written nothing, when the export can't be synced whole.
+ * `siteRoot`. Throws, leaving the site as it was, when the export can't be synced whole.
  */
 export function syncSheets(
   exportDir: string,
   siteRoot: string,
+  io: SyncIO = {},
 ): { written: string[]; removed: string[] } {
   // 1. the manifest
   const manifestPath = join(exportDir, "manifest.json");
@@ -164,28 +177,84 @@ export function syncSheets(
         "restore it in valeon-figures, or remove the page by hand.",
     );
 
-  // 4. write: each sheet's folder replaced wholesale, then its page
-  const written: string[] = [];
-  const removed: string[] = [];
-  mkdirSync(join(siteRoot, CONTENT), { recursive: true });
-  manifest.sheets.forEach((sheet, order) => {
-    const folder = join(siteRoot, STATIC, sheet.slug);
-    const before = filesUnder(folder, siteRoot);
-    rmSync(folder, { recursive: true, force: true });
-    mkdirSync(folder, { recursive: true });
-    const now = filesOf(sheet).map((path) => {
-      const target = join(siteRoot, STATIC, path);
-      copyFileSync(join(exportDir, path), target);
-      return relative(siteRoot, target);
-    });
-    written.push(...now);
-    removed.push(...before.filter((path) => !now.includes(path)));
+  // 4. write, all or nothing: every sheet's folder and page is staged in a folder inside the site
+  // root (so renames stay on one file system), then swapped into place; the old ones are removed
+  // only once every swap is done, and a failure anywhere puts the site back as it was
+  const copy = io.copyFile ?? copyFileSync;
+  const move = io.rename ?? renameSync;
+  const staging = mkdtempSync(join(siteRoot, STAGING_PREFIX));
+  try {
+    const written: string[] = [];
+    const removed: string[] = [];
+    const swaps: [staged: string, target: string, old: string][] = [];
+    for (const dir of [
+      "new-static",
+      "new-content",
+      "old-static",
+      "old-content",
+    ])
+      mkdirSync(join(staging, dir));
+    manifest.sheets.forEach((sheet, order) => {
+      const folder = join(STATIC, sheet.slug);
+      const staged = join(staging, "new-static", sheet.slug);
+      mkdirSync(staged);
+      const now = filesOf(sheet).map((path) => {
+        copy(join(exportDir, path), join(staging, "new-static", path));
+        return join(STATIC, path);
+      });
+      written.push(...now);
+      const before = filesUnder(join(siteRoot, folder), siteRoot);
+      removed.push(...before.filter((path) => !now.includes(path)));
+      swaps.push([staged, folder, join(staging, "old-static", sheet.slug)]);
 
-    const pagePath = join(CONTENT, `${sheet.slug}.md`);
-    writeFileSync(join(siteRoot, pagePath), frontMatter(sheet, order));
-    written.push(pagePath);
-  });
-  return { written, removed };
+      const pagePath = join(CONTENT, `${sheet.slug}.md`);
+      const stagedPage = join(staging, "new-content", `${sheet.slug}.md`);
+      writeFileSync(stagedPage, frontMatter(sheet, order));
+      written.push(pagePath);
+      swaps.push([
+        stagedPage,
+        pagePath,
+        join(staging, "old-content", `${sheet.slug}.md`),
+      ]);
+    });
+    swapIn(siteRoot, swaps, move);
+    return { written, removed };
+  } finally {
+    // the staged copies if the swap failed, else the old folders and pages it moved aside
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Moves each staged folder or page to its target (relative to `siteRoot`), the target's current
+ * one first moved aside to `old`. Undoes every move it made, in reverse, if any fails, and removes
+ * the parent folders it had to create, then rethrows.
+ */
+function swapIn(
+  siteRoot: string,
+  swaps: [staged: string, target: string, old: string][],
+  move: (from: string, to: string) => void,
+): void {
+  const undo: (() => void)[] = [];
+  try {
+    for (const parent of [CONTENT, STATIC]) {
+      const created = mkdirSync(join(siteRoot, parent), { recursive: true });
+      if (created)
+        undo.push(() => rmSync(created, { recursive: true, force: true }));
+    }
+    for (const [staged, relativeTarget, old] of swaps) {
+      const target = join(siteRoot, relativeTarget);
+      if (existsSync(target)) {
+        move(target, old);
+        undo.push(() => renameSync(old, target));
+      }
+      move(staged, target);
+      undo.push(() => renameSync(target, staged));
+    }
+  } catch (error) {
+    for (const step of undo.reverse()) step();
+    throw error;
+  }
 }
 
 if (import.meta.main) {
