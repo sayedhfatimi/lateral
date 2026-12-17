@@ -4,12 +4,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -305,6 +307,95 @@ describe("syncSheets", () => {
     const broken = tempDir();
     writeFileSync(join(broken, "manifest.json"), "{ not json");
     expect(() => syncSheets(broken, site())).toThrow("manifest.json");
+  });
+
+  test("a copy failing part-way leaves the site as it was", () => {
+    for (const synced of [false, true]) {
+      const root = site();
+      if (synced) syncSheets(exported(), root);
+      const before = treeHash(root);
+      const next = exported((m) => {
+        (m.sheets[0] as Obj).caption = "Edited.";
+      });
+      let copies = 0;
+      expect(() =>
+        syncSheets(next, root, {
+          copyFile: (from, to) => {
+            if (++copies === 3) throw new Error("disk full (injected)");
+            copyFileSync(from, to);
+          },
+        }),
+      ).toThrow("disk full (injected)");
+      expect(copies).toBe(3);
+      expect([synced, treeHash(root)]).toEqual([synced, before]);
+    }
+  });
+
+  test("a rename failing part-way through the swap puts everything back", () => {
+    // every rename of a full sync: fail at each one in turn
+    const root = site();
+    syncSheets(exported(), root);
+    const before = treeHash(root);
+    let total = 0;
+    const counting = site();
+    syncSheets(exported(), counting);
+    syncSheets(exported(), counting, {
+      rename: (from, to) => {
+        total++;
+        renameSync(from, to);
+      },
+    });
+    expect(total).toBeGreaterThan(4);
+    for (let failAt = 1; failAt <= total; failAt++) {
+      let renames = 0;
+      expect(() =>
+        syncSheets(
+          exported((m) => {
+            (m.sheets[1] as Obj).caption = "Edited.";
+          }),
+          root,
+          {
+            rename: (from, to) => {
+              if (++renames === failAt) throw new Error("rename (injected)");
+              renameSync(from, to);
+            },
+          },
+        ),
+      ).toThrow("rename (injected)");
+      expect([failAt, treeHash(root)]).toEqual([failAt, before]);
+    }
+    // and with nothing injected the same sync goes through
+    syncSheets(
+      exported((m) => {
+        (m.sheets[1] as Obj).caption = "Edited.";
+      }),
+      root,
+    );
+    expect(page(root, EULER).front.caption).toBe("Edited.");
+  });
+
+  test("a rename failing during a first sync removes the folders it created", () => {
+    for (let failAt = 1; failAt <= 4; failAt++) {
+      const root = site();
+      const before = treeHash(root);
+      let renames = 0;
+      expect(() =>
+        syncSheets(exported(), root, {
+          rename: (from, to) => {
+            if (++renames === failAt) throw new Error("rename (injected)");
+            renameSync(from, to);
+          },
+        }),
+      ).toThrow("rename (injected)");
+      expect([failAt, treeHash(root)]).toEqual([failAt, before]);
+      expect(existsSync(join(root, "static"))).toBe(false);
+    }
+  });
+
+  test("leaves no staging folder behind", () => {
+    const root = site();
+    syncSheets(exported(), root);
+    expect(readdirSync(root).sort()).toEqual(["content", "static"]);
   });
 
   test("leaves _index.md alone", () => {
