@@ -1,0 +1,12 @@
+{{- /* Favicons, rendered from valeon-figures (specs/brand/lateral.yaml) and linked as rendered:
+       favicon.ico (16, 32 and 48 px), the SVG icon, the 192 px PNG and the 180 px apple icon.
+       Replaces Hextra's, which are its own logo. Linked once the brand files are in static/
+       (they arrive together, plan task B5, after valeon-figures renders Lateral's); until then a
+       link to a missing file would fail the link check. The test is on brand/icon.svg because
+       fileExists also sees the theme's static/, which has a favicon.ico of its own. */ -}}
+{{- if fileExists "static/brand/icon.svg" }}
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+<link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
+<link rel="icon" href="/brand/icon-192.png" type="image/png" sizes="192x192" />
+<link rel="apple-touch-icon" href="/brand/apple-icon.png" sizes="180x180" />
+{{- end }}
