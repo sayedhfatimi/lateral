@@ -475,11 +475,23 @@ describe.skipIf(!hasHugo)("the site", () => {
 
   test("exactly one og:image: the brand card on the home page, the sheet's own on a sheet page", () => {
     const { pub } = fixture();
-    for (const path of ["index.html", "about/index.html", "sheets/index.html"])
+    for (const path of [
+      "index.html",
+      "about/index.html",
+      "sheets/index.html",
+      "404.html",
+    ]) {
       expect([path, metas(pub(path), "og:image")]).toEqual([
         path,
         [`${SITE}brand/lateral-og-light.png`],
       ]);
+      // the card's alt text is the site's; a sheet's page uses the sheet's alt
+      for (const key of ["og:image:alt", "twitter:image:alt"])
+        expect([path, metas(pub(path), key)]).toEqual([
+          path,
+          ["Lateral, a Valeon project"],
+        ]);
+    }
     expect(metas(pub(`sheets/${COS}/index.html`), "og:image")).toEqual([
       `${SITE}sheets/${COS}/share.png`,
     ]);
