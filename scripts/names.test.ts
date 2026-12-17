@@ -1,8 +1,9 @@
 // No names are left over from the sites this one was copied from (the Valeon docs sites: the
-// object0 site and the Convex component sites). Every tracked file outside the vendored theme
-// (themes/) and bun.lock is scanned for their repo, package and domain names, their env-name
-// prefixes and their CSS class and custom-property prefixes. A hit fails, named `file:line`. The
-// old names are spelled in pieces here so this file doesn't match itself.
+// desktop S3 manager's site and the Convex component sites). Every tracked file outside the
+// vendored theme (themes/) and bun.lock, this one included, is scanned for their repo, package
+// and domain names, their env-name prefixes and their CSS class and custom-property prefixes. A
+// hit fails, named `file:line`. The old names are spelled in pieces here, labels too, so this
+// file doesn't match itself.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,23 +11,25 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "..");
 
 const j = (...parts: string[]) => parts.join("");
+const O0 = j("o", "0");
+const CE = j("c", "e");
 
 /** what is looked for, and how a hit is described */
 const PATTERNS: [string, RegExp][] = [
   // repo, package and domain names
-  ["the object0 name", new RegExp(j("object", "0"), "i")],
+  [`the ${j("object", "0")} name`, new RegExp(j("object", "0"), "i")],
   ...["email", "access", "objects", "fleet"].map((c): [string, RegExp] => [
-    `the convex-${c} name`,
+    `the ${j("convex", "-")}${c} name`,
     new RegExp(j("convex", "-", c), "i"),
   ]),
-  // env names (O0_REF, CE_REPO, …)
-  ["an O0_ env name", new RegExp(`\\b${j("O", "0")}_`)],
-  ["a CE_ env name", new RegExp(`\\b${j("C", "E")}_`)],
-  // CSS class and custom-property prefixes
-  ["an o0- class", new RegExp(`(^|[^a-z0-9-])${j("o", "0")}-[a-z]`)],
-  ["a ce- class", new RegExp(`(^|[^a-z0-9-])${j("c", "e")}-[a-z]`)],
-  ["an --o0- property", new RegExp(`--${j("o", "0")}-`)],
-  ["a --ce- property", new RegExp(`--${j("c", "e")}-`)],
+  // env names: the two-letter prefixes, upper-case, then an underscore
+  [`an ${O0.toUpperCase()}_ env name`, new RegExp(`\\b${O0.toUpperCase()}_`)],
+  [`a ${CE.toUpperCase()}_ env name`, new RegExp(`\\b${CE.toUpperCase()}_`)],
+  // CSS class and custom-property prefixes (not inside a longer word: "nice-one", "Ice-cream")
+  [`an ${O0}- class`, new RegExp(`(^|[^A-Za-z0-9-])${O0}-[a-z]`)],
+  [`a ${CE}- class`, new RegExp(`(^|[^A-Za-z0-9-])${CE}-[a-z]`)],
+  [`an --${O0}- property`, new RegExp(`--${O0}-`)],
+  [`a --${CE}- property`, new RegExp(`--${CE}-`)],
 ];
 
 function trackedFiles(): string[] {

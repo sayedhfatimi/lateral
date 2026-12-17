@@ -63,7 +63,7 @@ function runSwitch(env: { EVENT: string; REF: string; AUTO_DEPLOY: string }) {
   const summary = join(d, "summary");
   writeFileSync(output, "");
   writeFileSync(summary, "");
-  // as GitHub runs a `run:` step: bash --noprofile --norc -eo pipefail
+  // as GitHub runs a `run:` step with no `shell:` (bash -e {0}), plus pipefail to be stricter
   const shell = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"];
   const run = Bun.spawnSync([...shell, step?.run ?? "exit 99"], {
     env: {
@@ -179,6 +179,12 @@ describe("deploy.yml", () => {
     expect(order.map((n) => names.indexOf(n))).toEqual(
       [...order.map((n) => names.indexOf(n))].sort((a, b) => a - b),
     );
+    // the version the check compares is the tag's, as the switch worked it out
+    expect(job.env).toEqual({
+      WRANGLER_SEND_METRICS: "false",
+      TAG: expr("needs.check.outputs.tag"),
+      VERSION: expr("needs.check.outputs.version"),
+    });
     const checkout = job.steps.find((s) => s.name === "Check out the tag");
     expect(checkout?.with?.ref).toBe(
       `refs/tags/${expr("needs.check.outputs.tag")}`,
@@ -296,6 +302,25 @@ describe("pins", () => {
     "oven-sh/setup-bun": "0c5077e51419868618aeaa5fe8019c62421857d6",
     "actions/cache": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
   };
+  test("every job has a timeout, and every job that runs wrangler sends no metrics", () => {
+    const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+    for (const file of files)
+      for (const [name, job] of Object.entries(read(file).jobs)) {
+        const raw = job as Job & { "timeout-minutes"?: number };
+        expect([file, name, typeof raw["timeout-minutes"]]).toEqual([
+          file,
+          name,
+          "number",
+        ]);
+        if (job.steps.some((s) => s.run?.includes("wrangler")))
+          expect([file, name, job.env?.WRANGLER_SEND_METRICS]).toEqual([
+            file,
+            name,
+            "false",
+          ]);
+      }
+  });
+
   test("every action is pinned by commit SHA, and bun is 1.4.5", () => {
     const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
     expect(files.sort()).toEqual(["ci.yml", "deploy.yml", "preview.yml"]);
@@ -312,6 +337,12 @@ describe("pins", () => {
           ]);
           if (action === "oven-sh/setup-bun")
             expect(s.with?.["bun-version"]).toBe("1.4.5");
+          if (action === "actions/checkout")
+            expect([file, name, s.with?.["persist-credentials"]]).toEqual([
+              file,
+              name,
+              false,
+            ]);
         }
   });
 });
