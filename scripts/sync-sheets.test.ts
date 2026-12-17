@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,15 +56,20 @@ function exported(edit: (manifest: { sheets: Obj[] }) => void = () => {}) {
   return dir;
 }
 
-/** Every file under `root` with its sha256, so "nothing changed" can be asserted. */
+/** Every file and folder under `root` (files with their sha256), so "nothing changed" can be
+ *  asserted, an empty folder created by a refusal included. */
 function treeHash(root: string): string {
-  const files = readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(root, join(entry.parentPath, entry.name)))
-    .sort();
+  const entries = readdirSync(root, { recursive: true, withFileTypes: true })
+    .map((entry) => ({
+      path: relative(root, join(entry.parentPath, entry.name)),
+      file: entry.isFile(),
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
   const hash = createHash("sha256");
-  for (const file of files)
-    hash.update(`${file}\0`).update(readFileSync(join(root, file)));
+  for (const { path, file } of entries) {
+    hash.update(`${path}${file ? "" : "/"}\0`);
+    if (file) hash.update(readFileSync(join(root, path)));
+  }
   return hash.digest("hex");
 }
 
@@ -202,7 +208,7 @@ describe("syncSheets", () => {
     }
   });
 
-  test("resync replaces a sheet's files and removes the ones the export dropped", () => {
+  test("resync removes files the export dropped", () => {
     const root = site();
     syncSheets(exported(), root);
     expect(existsSync(join(root, `static/sheets/${COS}/share.png`))).toBe(true);
@@ -254,6 +260,29 @@ describe("syncSheets", () => {
     const before = treeHash(root);
     expect(() => syncSheets(dir, root)).toThrow(`${EULER}/sheet.dark.svg`);
     expect(treeHash(root)).toBe(before);
+  });
+
+  test("refuses a file or a sheet folder that is a link out of the export", () => {
+    const outside = exported();
+    // a symlinked file
+    const file = exported();
+    rmSync(join(file, EULER, "sheet.pdf"));
+    symlinkSync(
+      join(outside, EULER, "sheet.pdf"),
+      join(file, EULER, "sheet.pdf"),
+    );
+    // a symlinked folder
+    const folder = exported();
+    rmSync(join(folder, EULER), { recursive: true });
+    symlinkSync(join(outside, EULER), join(folder, EULER));
+    for (const dir of [file, folder]) {
+      const root = site();
+      const before = treeHash(root);
+      expect(() => syncSheets(dir, root)).toThrow(
+        `${EULER}/sheet.${dir === file ? "pdf" : "light.svg"} isn't a regular file inside the export`,
+      );
+      expect(treeHash(root)).toBe(before);
+    }
   });
 
   test("refuses a manifest the parser refuses, and writes nothing", () => {

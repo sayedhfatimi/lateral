@@ -293,6 +293,12 @@ describe("parseManifest", () => {
     expect(refusal(m)).toContain("newest first"); // LAT-F10 should come first
   });
 
+  test("refuses a string with a lone surrogate, naming its path", () => {
+    const m = raw();
+    sheet(m, 1).caption = "broken \ud800 here.";
+    expect(refusal(m)).toContain("sheets[1].caption");
+  });
+
   test("refuses a post key that isn't one", () => {
     for (const post of ["", "lat", "LAT X", 1]) {
       const m = raw();
