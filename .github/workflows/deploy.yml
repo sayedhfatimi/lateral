@@ -1,5 +1,5 @@
 # Builds the site at a v* tag and deploys it to the Worker (wrangler.jsonc). Production deploys
-# only from an annotated v* tag, never from a branch.
+# only from an annotated v* tag of a commit on main, never from a branch.
 # Started by:
 #   - a push of a v* tag: deploys only when the repository variable AUTO_DEPLOY is 'true'. Until
 #     then (it stays unset until lateralmaths.dev serves this Worker) a tag push deploys nothing,
@@ -36,6 +36,7 @@ jobs:
       deploy: ${{ steps.switch.outputs.deploy }}
       tag: ${{ steps.switch.outputs.tag }}
       version: ${{ steps.switch.outputs.version }}
+      commit: ${{ steps.on-main.outputs.commit }}
     steps:
       - name: Deploy switch (v* tags only; tag pushes need AUTO_DEPLOY)
         id: switch
@@ -96,6 +97,11 @@ jobs:
             echo "::error::$TAG is on $tagged, but this run is for $commit"
             exit 1
           fi
+          # releases are annotated tags (git tag -a); a lightweight one is refused
+          if [ "$(git cat-file -t "refs/tags/$TAG")" != tag ]; then
+            echo "::error::$TAG is a lightweight tag; release tags are annotated (git tag -a)"
+            exit 1
+          fi
           if ! git merge-base --is-ancestor "$commit" origin/main; then
             {
               echo "### Failed: $TAG is not on main"
@@ -104,6 +110,8 @@ jobs:
             echo "::error::$TAG ($commit) is not on main; production deploys only tags of commits on main"
             exit 1
           fi
+          # the deploy job builds exactly this commit, not whatever the tag names by then
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "$TAG ($commit) is on main"
 
   deploy:
@@ -122,12 +130,14 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
       TAG: ${{ needs.check.outputs.tag }}
       VERSION: ${{ needs.check.outputs.version }}
+      COMMIT: ${{ needs.check.outputs.commit }}
     steps:
-      # refs/tags/…: exactly the tag, never a branch of the same name
-      - name: Check out the tag
+      # the commit the check job found on main, by SHA: a tag moved while this job waited (for the
+      # concurrency group) can't swap in a commit that wasn't checked
+      - name: Check out the tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.check.outputs.tag }}
+          ref: ${{ needs.check.outputs.commit }}
           persist-credentials: false
 
       - name: Cache Hugo
@@ -181,10 +191,8 @@ jobs:
         run: bunx wrangler deploy --message "lateral $TAG" --tag "$TAG"
 
       - name: Summary
-        env:
-          SITE_SHA: ${{ github.sha }}
         run: |
           {
             echo "### Deployed lateral $TAG"
-            echo "Commit \`${SITE_SHA:0:7}\`, $(find public -name index.html | wc -l) pages, $(find public/sheets -name '*.pdf' 2>/dev/null | wc -l) sheets."
+            echo "Commit \`${COMMIT:0:7}\`, $(find public -name index.html | wc -l) pages, $(find public/sheets -name '*.pdf' 2>/dev/null | wc -l) sheets."
           } >> "$GITHUB_STEP_SUMMARY"

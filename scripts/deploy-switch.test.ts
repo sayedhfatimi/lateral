@@ -169,7 +169,7 @@ describe("deploy.yml", () => {
     // it builds the tag, checks package.json's version against it, then deploys
     const names = job.steps.map((s) => s.name);
     const order = [
-      "Check out the tag",
+      "Check out the tagged commit",
       "Build",
       "Check version.txt",
       "Check links",
@@ -184,11 +184,14 @@ describe("deploy.yml", () => {
       WRANGLER_SEND_METRICS: "false",
       TAG: expr("needs.check.outputs.tag"),
       VERSION: expr("needs.check.outputs.version"),
+      COMMIT: expr("needs.check.outputs.commit"),
     });
-    const checkout = job.steps.find((s) => s.name === "Check out the tag");
-    expect(checkout?.with?.ref).toBe(
-      `refs/tags/${expr("needs.check.outputs.tag")}`,
+    // the commit the check job found on main, by SHA, not the tag looked up again
+    const checkout = job.steps.find(
+      (s) => s.name === "Check out the tagged commit",
     );
+    expect(checkout?.with?.ref).toBe(expr("needs.check.outputs.commit"));
+    expect(check.outputs?.commit).toBe(expr("steps.on-main.outputs.commit"));
   });
 
   test("the version check fails when package.json and the tag disagree", () => {
@@ -250,7 +253,7 @@ describe("deploy.yml's main check", () => {
   });
 
   /** A remote with main and a side branch, a clone of it, and an annotated tag on `on`. */
-  function repo(on: "main" | "side") {
+  function repo(on: "main" | "side", lightweight = false) {
     const d = mkdtempSync(join(tmpdir(), "lateral-onmain-"));
     temps.push(d);
     const git = (cwd: string, ...args: string[]) => {
@@ -277,7 +280,8 @@ describe("deploy.yml's main check", () => {
     git(remote, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "side");
     git(remote, "checkout", "-q", "main");
     git(remote, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "two");
-    git(remote, "tag", "-a", "--no-sign", "-m", "v0.1.0", "v0.1.0", on);
+    if (lightweight) git(remote, "tag", "--no-sign", "v0.1.0", on);
+    else git(remote, "tag", "-a", "--no-sign", "-m", "v0.1.0", "v0.1.0", on);
     const clone = join(d, "clone");
     git(d, "clone", "-q", remote, clone);
     // GITHUB_SHA for a tag push of an annotated tag may name the tag object; the script peels it
@@ -287,7 +291,9 @@ describe("deploy.yml's main check", () => {
 
   function runOnMain(clone: string, sha: string) {
     const summary = join(clone, "..", "summary");
+    const output = join(clone, "..", "output");
     writeFileSync(summary, "");
+    writeFileSync(output, "");
     const r = Bun.spawnSync(
       [
         "bash",
@@ -305,6 +311,7 @@ describe("deploy.yml's main check", () => {
           GITHUB_SHA: sha,
           TAG: "v0.1.0",
           GITHUB_STEP_SUMMARY: summary,
+          GITHUB_OUTPUT: output,
         },
       },
     );
@@ -312,21 +319,37 @@ describe("deploy.yml's main check", () => {
       code: r.exitCode,
       log: r.stdout.toString() + r.stderr.toString(),
       summary: readFileSync(summary, "utf8"),
+      output: readFileSync(output, "utf8"),
     };
   }
 
-  test("a tag on main passes", () => {
+  test("an annotated tag on main passes, and hands on its commit", () => {
     const { clone, sha } = repo("main");
-    const { code, log } = runOnMain(clone, sha);
+    const { code, log, output } = runOnMain(clone, sha);
     expect([code, log]).toEqual([0, expect.stringContaining("is on main")]);
+    const commit = Bun.spawnSync(["git", "rev-parse", "origin/main"], {
+      cwd: clone,
+    })
+      .stdout.toString()
+      .trim();
+    expect(output).toBe(`commit=${commit}\n`);
+  });
+
+  test("a lightweight tag on main fails", () => {
+    const { clone, sha } = repo("main", true);
+    const { code, log, output } = runOnMain(clone, sha);
+    expect(code).toBe(1);
+    expect(log).toContain("::error::v0.1.0 is a lightweight tag");
+    expect(output).toBe("");
   });
 
   test("a tag on a commit that isn't on main fails, with an error and a summary", () => {
     const { clone, sha } = repo("side");
-    const { code, log, summary } = runOnMain(clone, sha);
+    const { code, log, summary, output } = runOnMain(clone, sha);
     expect(code).toBe(1);
     expect(log).toContain("::error::");
     expect(summary).toContain("not on main");
+    expect(output).toBe("");
   });
 
   test("a GITHUB_SHA that isn't the tag's commit fails", () => {
