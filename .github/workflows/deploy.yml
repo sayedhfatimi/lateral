@@ -1,0 +1,152 @@
+# Builds the site at a v* tag and deploys it to the Worker (wrangler.jsonc). Production deploys
+# only from an annotated v* tag, never from a branch.
+# Started by:
+#   - a push of a v* tag: deploys only when the repository variable AUTO_DEPLOY is 'true'. Until
+#     then (it stays unset until lateralmaths.dev serves this Worker) a tag push deploys nothing,
+#     with a warning and a line in the job summary saying so;
+#   - workflow_dispatch: always deploys, and only when dispatched on a v* tag (pick the tag in
+#     "Use workflow from"). A dispatch on main or any branch fails, so a branch's templates can
+#     never go live.
+# The deploy job checks that package.json at the tag carries the tag's version (public/version.txt),
+# then the links, then runs `wrangler deploy`. The first deploy creates the Worker.
+# Secret: CLOUDFLARE_API_TOKEN, only in the `cloudflare-production` environment (deployment
+# rules: branch main, for preview.yml, and tags v*), which the deploy job runs in, so no other
+# ref's workflow can read it. The switch is a separate job outside the environment, so a gated run
+# never enters it. Variables: CLOUDFLARE_ACCOUNT_ID, AUTO_DEPLOY. Secret CF_BEACON_TOKEN
+# (repository level; it is public in every page anyway): the Cloudflare Web Analytics token. The
+# build sets HUGO_CF_BEACON_TOKEN from it, so only production pages load the beacon.
+# scripts/deploy-switch.test.ts runs the switch and the version check as written here.
+name: deploy
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Decides whether this run deploys, and which tag.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.switch.outputs.deploy }}
+      tag: ${{ steps.switch.outputs.tag }}
+      version: ${{ steps.switch.outputs.version }}
+    steps:
+      - name: Deploy switch (v* tags only; tag pushes need AUTO_DEPLOY)
+        id: switch
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          AUTO_DEPLOY: ${{ vars.AUTO_DEPLOY }}
+        run: |
+          if [[ "$REF" != refs/tags/v* ]]; then
+            {
+              echo "### Failed: not a v* tag"
+              echo "This run is on \`$REF\`. Production deploys only from a v* tag: dispatch this workflow on the tag (\"Use workflow from\" → Tags). preview.yml builds main."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::production deploys only from a v* tag; $REF is not one"
+            exit 1
+          fi
+          tag="${REF#refs/tags/}"
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = push ] && [ "$AUTO_DEPLOY" != true ]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Skipped: auto-deploy is off"
+              echo "The repository variable \`AUTO_DEPLOY\` is not \`true\`, so the push of \`$tag\` deployed nothing."
+              echo "Run this workflow by hand on \`$tag\` to deploy it."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::AUTO_DEPLOY is not 'true': the push of $tag deployed nothing (dispatch deploy.yml on the tag to deploy it)"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.deploy == 'true'
+    # CLOUDFLARE_API_TOKEN lives only here; the environment admits main (for preview.yml) and v*
+    environment: cloudflare-production
+    # One deploy at a time, and a running deploy is never cancelled. preview.yml has its own group,
+    # so a preview never replaces a pending deploy either.
+    concurrency:
+      group: lateral-deploy
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      TAG: ${{ needs.check.outputs.tag }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      # refs/tags/…: exactly the tag, never a branch of the same name
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.check.outputs.tag }}
+          persist-credentials: false
+
+      - name: Cache Hugo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .bin
+          key: hugo-${{ runner.os }}-${{ hashFiles('scripts/install-hugo.sh') }}
+
+      - name: Install Hugo (pinned, checksum-verified)
+        run: scripts/install-hugo.sh
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Cache bun installs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install wrangler
+        run: bun install --frozen-lockfile
+
+      # HUGO_CF_BEACON_TOKEN: production pages load the Cloudflare beacon; nothing else sets it
+      # (scripts/deploy-switch.test.ts).
+      - name: Build
+        env:
+          HUGO_CF_BEACON_TOKEN: ${{ secrets.CF_BEACON_TOKEN }}
+        run: scripts/build.sh
+
+      # build.sh writes public/version.txt from package.json at the tag: a release whose version
+      # bump was missed fails here, before anything is deployed.
+      - name: Check version.txt
+        run: |
+          built=$(cat public/version.txt)
+          if [ "$built" != "$VERSION" ]; then
+            echo "::error::package.json at $TAG says '$built', the tag says '$VERSION'"
+            exit 1
+          fi
+          echo "public/version.txt: $built"
+
+      - name: Check links
+        run: bun scripts/check-links.ts public
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler deploy --message "lateral $TAG" --tag "$TAG"
+
+      - name: Summary
+        env:
+          SITE_SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "### Deployed lateral $TAG"
+            echo "Commit \`${SITE_SHA:0:7}\`, $(find public -name index.html | wc -l) pages, $(find public/sheets -name '*.pdf' 2>/dev/null | wc -l) sheets."
+          } >> "$GITHUB_STEP_SUMMARY"
