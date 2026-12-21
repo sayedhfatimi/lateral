@@ -91,8 +91,9 @@
   box-shadow: 0 -12px 16px var(--valeon-bg);
 }
 
-/* ---- a sheet: its light SVG, or its dark one under html.dark (layouts/_partials/sheet-image.html) ----
-   Rules for the same element run from low to high specificity (Biome's noDescendingSpecificity). */
+/* ---- a sheet in contrast with the page: the dark sheet on the light site, the light sheet under
+   html.dark (layouts/_partials/sheet-image.html), as Valeon's screen figures pair their plates (owner,
+   2026-12-21). Rules for the same element run from low to high specificity (Biome's noDescendingSpecificity). */
 
 .sheet-light,
 .sheet-dark {
@@ -101,14 +102,14 @@
   height: auto;
   aspect-ratio: 210 / 297;
 }
-.sheet-dark {
+.sheet-light {
   display: none;
 }
 .dark .sheet-light {
-  display: none;
+  display: block;
 }
 .dark .sheet-dark {
-  display: block;
+  display: none;
 }
 
 /* ---- the gallery (layouts/_partials/gallery.html) ---- */
@@ -126,14 +127,14 @@
   color: inherit;
   text-decoration: none;
 }
-/* the sheet's own ground is the page's, so a hairline marks where the page ends */
+/* a hairline edges each tile's sheet */
 .lateral-tile .sheet-light,
 .lateral-tile .sheet-dark {
   border-radius: 0.25rem;
   box-shadow: 0 0 0 1px var(--hx-color-gray-200);
   transition: box-shadow 0.15s;
 }
-.dark .lateral-tile .sheet-dark {
+.dark .lateral-tile .sheet-light {
   box-shadow: 0 0 0 1px var(--hx-color-gray-700);
 }
 .lateral-tile-title {
@@ -235,9 +236,11 @@
   .lateral-tile .sheet-dark {
     box-shadow: none;
   }
+  .sheet-light,
   .dark .sheet-light {
     display: block;
   }
+  .sheet-dark,
   .dark .sheet-dark {
     display: none;
   }
