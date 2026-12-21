@@ -330,6 +330,27 @@ describe.skipIf(!hasHugo)("the site", () => {
     expect(metas(home, "theme-color")).toEqual(["#F2F8F4", "#161D19"]);
   });
 
+  test("sheets contrast with the page: dark sheet on the light site, light sheet on the dark site, light on paper", () => {
+    const { site } = fixture();
+    const css = readdirSync(join(site, "public/css"), { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith(".css") && !f.includes("katex"))
+      .map((f) => readFileSync(join(site, "public/css", f), "utf8"))
+      .join("\n")
+      .replace(/\s+/g, "");
+    // whitespace is stripped, so ".dark .sheet-light" reads ".dark.sheet-light"; a bare rule starts
+    // after "}" (or the file's start), which the descendant rules never do
+    // light site (no html.dark): the light sheet is hidden, the dark one shown
+    expect(css).toMatch(/(^|\})\.sheet-light\{display:none\}/);
+    expect(css).not.toMatch(/(^|\})\.sheet-dark\{display:none\}/);
+    // dark site: the reverse
+    expect(css).toContain(".dark.sheet-light{display:block}");
+    expect(css).toContain(".dark.sheet-dark{display:none}");
+    // print: the light sheet whatever the screen's theme
+    expect(css).toMatch(/@mediaprint\{[^@]*\.sheet-light\{display:block\}/);
+    expect(css).toMatch(/@mediaprint\{[^@]*\.sheet-dark\{display:none\}/);
+  });
+
   test("beacon only with the token, once, without integrity=", () => {
     const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "t0ken"}'></script>`;
     const withToken = build({ env: { HUGO_CF_BEACON_TOKEN: "t0ken" } });
