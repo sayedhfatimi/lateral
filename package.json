@@ -1,7 +1,7 @@
 {
   "name": "lateral",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "lateralmaths.dev: worked maths solutions, rendered as sheets. Hugo builds the site (scripts/build.sh); bun runs the sheet sync, the link check and the tests.",
   "license": "MIT",
   "scripts": {
