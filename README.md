@@ -45,15 +45,15 @@ Builds need the network: Hextra fetches KaTeX's stylesheet at build time for pag
 
 ## Sync an export from valeon-figures
 
-Sheets arrive only this way. valeon-figures is a private repository (this one is public); its Python runs only in its `vf-dev` container. In a valeon-figures checkout at `~/Projects/valeon-figures`, at the commit whose sheets are to go live, export the collection in `vf-dev`; then sync it into this repo and commit the result:
+Sheets arrive only this way. valeon-figures is a private repository (this one is public); its Python runs only in its `vf-dev` container. In a valeon-figures checkout at `~/Projects/valeon-org/figures`, at the commit whose sheets are to go live, export the collection in `vf-dev`; then sync it into this repo and commit the result:
 
 ```bash
-# in ~/Projects/valeon-figures, inside vf-dev
+# in ~/Projects/valeon-org/figures, inside vf-dev
 # (docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/vf" -w /vf vf-dev <command>)
 ./vf export --post LAT --out out/lat-export
 
 # here
-bun scripts/sync-sheets.ts ~/Projects/valeon-figures/out/lat-export
+bun scripts/sync-sheets.ts ~/Projects/valeon-org/figures/out/lat-export
 bun run check && scripts/build.sh && bun scripts/check-links.ts public
 git add content/sheets static/sheets
 git commit -m "content: launch sheets from valeon-figures <short sha>"
